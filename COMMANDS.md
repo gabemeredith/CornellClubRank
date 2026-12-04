@@ -62,6 +62,19 @@ Same but targets your local database.
 
 ---
 
+## Ads (Google AdSense)
+
+The site footer has a slot for one AdSense ad. It stays hidden until it is configured.
+
+1. Sign up at https://adsense.google.com, add the site `cornellclubrank.com`, and wait for approval.
+2. AdSense gives you a `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-...">` tag. Paste it inside `<head>` in `frontend/index.html`. Google's check reads this tag from the homepage.
+3. Create `frontend/public/ads.txt` containing the one line AdSense shows you, e.g.
+   `google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0`
+4. After approval, create a display ad unit in AdSense and put your publisher ID and the unit's slot ID in `frontend/src/lib/ads.ts`.
+5. Deploy (below).
+
+---
+
 ## Deploy to Cloudflare
 
 ```bash
