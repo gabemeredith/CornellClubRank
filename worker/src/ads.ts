@@ -16,7 +16,7 @@
 
 // Your publisher ID from AdSense (Account > Account information), e.g.
 // 'pub-1234567890123456'. Paste it with or without the 'ca-' prefix.
-export const ADSENSE_PUBLISHER_ID = '';
+export const ADSENSE_PUBLISHER_ID = 'pub-4959702641028058';
 
 // The numeric slot ID of a display ad unit, e.g. '1234567890'. Leave empty to
 // skip the footer ad (for example while waiting for AdSense approval).
