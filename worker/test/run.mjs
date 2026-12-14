@@ -100,7 +100,7 @@ try {
   const bundle = join(tmp, 'seo.mjs');
   execFileSync(
     'npx',
-    ['--yes', 'esbuild', join(root, 'worker', 'src', 'seo.ts'), '--format=esm', `--outfile=${bundle}`, '--log-level=warning'],
+    ['--yes', 'esbuild', join(root, 'worker', 'src', 'seo.ts'), '--bundle', '--format=esm', `--outfile=${bundle}`, '--log-level=warning'],
     { stdio: 'inherit' }
   );
   const seo = await import(pathToFileURL(bundle).href);
@@ -172,6 +172,73 @@ try {
 
   checkPage(seo, seo.renderMethodologyPage(ctx), 'methodology', ['FAQPage', 'Elo', 'not affiliated with']);
 
+  const about = seo.renderAboutPage(ctx);
+  checkPage(seo, about, 'about', ['AboutPage', '43,912', 'not affiliated with', 'href="/privacy"']);
+  for (const cat of categories)
+    ok(about.includes(`href="/best/${seo.categoryMeta(cat).slug}"`), `about: links category ${cat}`);
+
+  // --- ads: off until a publisher ID is set in ads.ts -----------------------
+
+  const adsBundle = join(tmp, 'ads.mjs');
+  execFileSync(
+    'npx',
+    ['--yes', 'esbuild', join(root, 'worker', 'src', 'ads.ts'), '--format=esm', `--outfile=${adsBundle}`, '--log-level=warning'],
+    { stdio: 'inherit' }
+  );
+  const ads = await import(pathToFileURL(adsBundle).href);
+
+  // Whatever is committed must parse; a typo would throw at worker startup.
+  let shipped;
+  try {
+    shipped = ads.adsConfig();
+    ok(true, 'ads: committed settings parse');
+  } catch (e) {
+    ok(false, `ads: committed settings parse (${e.message})`);
+  }
+  console.log(`ads: ${shipped ? `ON for ${shipped.client}` : 'off (no publisher ID set)'}`);
+
+  ok(ads.adsConfig('', '') === null, 'ads: empty ID means off');
+  ok(ads.adsHeadTags(null) === '', 'ads: off adds nothing to <head>');
+  const on = ads.adsConfig('pub-1234567890123456', '9876543210');
+  ok(on.client === 'ca-pub-1234567890123456', 'ads: client gets ca- prefix');
+  ok(ads.adsConfig('ca-pub-1234567890123456', '').publisherId === 'pub-1234567890123456', 'ads: accepts ID pasted with ca- prefix');
+  ok(ads.adsConfig('pub-1234567890123456', '').footerSlot === null, 'ads: empty slot means no footer ad');
+  for (const bad of ['1234567890123456', 'pub-123', 'pub-12345678901234567', 'ca-pub-abc'])
+    ok((() => { try { ads.adsConfig(bad, ''); return false; } catch { return true; } })(), `ads: rejects malformed ID "${bad}"`);
+  ok((() => { try { ads.adsConfig('pub-1234567890123456', 'slot-1'); return false; } catch { return true; } })(), 'ads: rejects non-numeric slot');
+  ok(ads.adsTxt(on) === 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n', 'ads.txt: exact line Google expects');
+  const head = ads.adsHeadTags(on);
+  ok(head.includes('src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1234567890123456"'), 'ads: head has AdSense script');
+  ok(head.includes('<meta name="adsense-footer-slot" content="9876543210">'), 'ads: head carries footer slot');
+  ok(!ads.adsHeadTags(ads.adsConfig('pub-1234567890123456', '')).includes('adsense-footer-slot'), 'ads: no slot meta without a slot');
+
+  // With ads off the policy must not claim the site runs ads.
+  const privacyOff = seo.renderPrivacyPage(null);
+  checkPage(seo, privacyOff, 'privacy (ads off)', ['Privacy Policy', 'Last updated', 'cookies', 'Cloudflare']);
+  ok(!/AdSense|advertis|personalized ads/i.test(privacyOff), 'privacy (ads off): no mention of ads');
+  ok(!privacyOff.includes('googlesyndication'), 'privacy (ads off): no AdSense script');
+
+  // AdSense review rejects sites whose privacy policy does not disclose Google's
+  // ad cookies and offer an opt-out, so pin the required pieces.
+  const privacyOn = seo.renderPrivacyPage(on);
+  checkPage(seo, privacyOn, 'privacy (ads on)', [
+    'Privacy Policy',
+    'Last updated',
+    'Google AdSense',
+    'cookies',
+    'https://policies.google.com/technologies/partner-sites',
+    'https://adssettings.google.com',
+    'Cloudflare',
+  ]);
+  const onHead = privacyOn.slice(0, privacyOn.indexOf('</head>'));
+  ok(onHead.includes('adsbygoogle.js?client=ca-pub-1234567890123456'), 'privacy (ads on): AdSense script in <head>');
+
+  const privacy = seo.renderPrivacyPage();
+
+  // every server-rendered page links to About and Privacy from its footer
+  for (const [label, page] of [['leaderboard', lb], ['about', about], ['privacy', privacy]])
+    ok(page.includes('<a href="/about">About</a>') && page.includes('<a href="/privacy">Privacy Policy</a>'), `${label}: footer links`);
+
   const robots = seo.robotsTxt();
   for (const ua of ['OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'PerplexityBot', 'ClaudeBot', 'Googlebot'])
     ok(robots.includes(`User-agent: ${ua}`), `robots: allows ${ua}`);
@@ -179,7 +246,7 @@ try {
 
   const sitemap = seo.sitemapXml(clubs, ctx);
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  ok(locs.length === clubs.length + categories.length + 4, `sitemap: ${locs.length} urls`);
+  ok(locs.length === clubs.length + categories.length + 5, `sitemap: ${locs.length} urls`);
   ok(new Set(locs).size === locs.length, 'sitemap: no duplicate urls');
   for (const loc of locs) ok(/^https:\/\/cornellclubrank\.com\/[a-z0-9/-]*$/.test(loc), `sitemap: clean url ${loc}`);
   ok(!/&(?!amp;)/.test(sitemap), 'sitemap: no unescaped ampersands');
@@ -208,6 +275,20 @@ try {
   ok(out.includes('<script type="module" src="/src/main.tsx"></script>'), 'shell: app script preserved');
   ok((out.match(/<td class="rank">/g) || []).length === 100, 'shell: 100 ranked rows visible without JS');
   ok(out.indexOf('<link rel="canonical"') < out.indexOf('</head>'), 'shell: canonical inside head');
+  // With ads on, the homepage and /leaderboard get the AdSense script through
+  // the same head slot index.ts uses, inside <head> and exactly once.
+  const adShell = seo.injectIntoShell(shell, {
+    title: parts.title,
+    description: parts.description,
+    path: '/',
+    head: [seo.jsonLdTags(parts.jsonLd ?? []), ads.adsHeadTags(on)].join('\n'),
+    body: parts.body,
+  });
+  ok((adShell.match(/adsbygoogle\.js/g) || []).length === 1, 'shell (ads on): one AdSense script');
+  ok(adShell.indexOf('adsbygoogle.js') < adShell.indexOf('</head>'), 'shell (ads on): script inside head');
+  ok(adShell.indexOf('adsense-footer-slot') < adShell.indexOf('</head>'), 'shell (ads on): slot meta inside head');
+  ok(!out.includes('adsbygoogle'), 'shell (ads off): no AdSense script');
+
   ok(
     seo.injectIntoShell('<!doctype html><html><body>404 Not Found</body></html>', {
       title: 't', description: 'd', path: '/leaderboard', head: '', body: '<p>x</p>',

@@ -28,7 +28,10 @@ export default function Header({ totalVotes }: { totalVotes: number }) {
         <nav className="flex items-center gap-1">
           {navLink('/', 'Vote')}
           {navLink('/leaderboard', 'Rankings')}
-          {navLink('/about', 'About')}
+          {/* Server-rendered by the worker, so a full page load, not a router link. */}
+          <a href="/about" className="text-sm no-underline px-3 py-1.5 rounded-lg transition-colors text-[#8a8490] hover:text-[#c8c4cc]">
+            About
+          </a>
           {totalVotes > 0 && (
             <span className="hidden sm:inline text-xs text-[#5a5660] ml-3 tabular-nums">
               {totalVotes.toLocaleString()} votes

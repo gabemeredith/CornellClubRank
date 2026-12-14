@@ -10,7 +10,9 @@ import {
   llmsTxt,
   renderCategoryPage,
   renderClubPage,
+  renderAboutPage,
   renderMethodologyPage,
+  renderPrivacyPage,
   robotsTxt,
   sitemapXml,
   withRanks,
@@ -19,6 +21,12 @@ import {
   type ShellContent,
 } from './seo';
 import { getSnapshot } from './snapshot';
+import { adsConfig, adsHeadTags, adsTxt } from './ads';
+
+// Read once at startup. A malformed ID in ads.ts throws here, so a bad deploy
+// fails loudly instead of quietly serving no ads.
+const ADS = adsConfig();
+const AD_HEAD = adsHeadTags(ADS);
 
 type Bindings = {
   DB: D1Database;
@@ -401,6 +409,11 @@ async function renderShell(
 
 app.get('/robots.txt', (c) => text(robotsTxt(), 'text/plain; charset=utf-8'));
 
+// Only exists once a publisher ID is set in ads.ts.
+app.get('/ads.txt', (c) =>
+  ADS ? text(adsTxt(ADS), 'text/plain; charset=utf-8') : c.notFound()
+);
+
 app.get('/sitemap.xml', async (c) => {
   const { clubs, ctx } = await loadSite(c);
   return text(sitemapXml(clubs, ctx), 'application/xml; charset=utf-8');
@@ -415,6 +428,13 @@ app.get('/methodology', async (c) => {
   const { ctx } = await loadSite(c);
   return html(renderMethodologyPage(ctx));
 });
+
+app.get('/about', async (c) => {
+  const { ctx } = await loadSite(c);
+  return html(renderAboutPage(ctx));
+});
+
+app.get('/privacy', (c) => html(renderPrivacyPage()));
 
 app.get('/best/:slug', async (c) => {
   const { clubs, ctx } = await loadSite(c);
@@ -467,7 +487,7 @@ app.get('/leaderboard', async (c) => {
       title: parts.title,
       description: parts.description,
       path: '/leaderboard',
-      head: jsonLdTags(parts.jsonLd ?? []),
+      head: [jsonLdTags(parts.jsonLd ?? []), AD_HEAD].filter(Boolean).join('\n'),
       body: parts.body,
     },
     () => renderPage(parts)
@@ -483,7 +503,7 @@ app.get('/', async (c) => {
       `Which Cornell club is better? Vote head to head and see ${ctx.stats.totalClubs} Cornell ` +
       `University clubs ranked by ${ctx.stats.totalVotes.toLocaleString('en-US')} student votes.`,
     path: '/',
-    head: jsonLdTags(parts.jsonLd ?? []),
+    head: [jsonLdTags(parts.jsonLd ?? []), AD_HEAD].filter(Boolean).join('\n'),
     body: parts.body,
   };
   return renderShell(c, content, () =>
