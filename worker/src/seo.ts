@@ -7,6 +7,8 @@
 // crawlers different content than users is cloaking, and it gets sites
 // penalised rather than ranked.
 
+import { adsConfig, adsHeadTags, type AdsConfig } from './ads';
+
 export interface Club {
   id: number;
   name: string;
@@ -222,11 +224,15 @@ td a:hover { color: #fff; text-decoration: underline; }
 .stat .k { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: #5a5660; }
 .stat .v { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 p { color: #c8c4cc; }
+li { color: #c8c4cc; margin: .3rem 0; }
 .small { font-size: .85rem; color: #8a8490; }
 footer.site {
   border-top: 1px solid rgba(255,255,255,.06); margin-top: 3rem;
   padding: 1.5rem 0; font-size: .8rem; color: #5a5660;
 }
+.footer-links { margin: 0 0 .5rem; color: #5a5660; }
+.footer-links a { color: #8a8490; text-decoration: none; }
+.footer-links a:hover { color: #c8c4cc; }
 .cta {
   display: inline-block; background: #B31B1B; color: #fff; text-decoration: none;
   font-size: .875rem; font-weight: 500; padding: .6rem 1.4rem; border-radius: .5rem;
@@ -240,11 +246,14 @@ export interface PageOptions {
   path: string;
   jsonLd?: unknown[];
   body: string;
+  // Defaults to the settings in ads.ts. Passed explicitly only by tests.
+  ads?: AdsConfig | null;
 }
 
 export function renderPage(opts: PageOptions): string {
   const canonical = `${SITE}${opts.path}`;
   const ld = jsonLdTags(opts.jsonLd ?? []);
+  const adTags = adsHeadTags(opts.ads === undefined ? adsConfig() : opts.ads);
 
   return `<!doctype html>
 <html lang="en">
@@ -273,7 +282,7 @@ export function renderPage(opts: PageOptions): string {
 <link rel="icon" type="image/png" sizes="32x32" href="${SITE}/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="${SITE}/apple-touch-icon.png">
 <style>${STYLES}</style>
-${ld}
+${ld}${adTags ? `\n${adTags}` : ''}
 </head>
 <body>
 <header class="site"><div class="inner">
@@ -282,12 +291,14 @@ ${ld}
 <a href="/">Vote</a>
 <a href="/leaderboard">Rankings</a>
 <a href="/methodology">Methodology</a>
+<a href="/about">About</a>
 </nav>
 </div></header>
 <main class="wrap">
 ${opts.body}
 </main>
 <footer class="site"><div class="wrap">
+<p class="footer-links"><a href="/about">About</a> · <a href="/methodology">Methodology</a> · <a href="/privacy">Privacy Policy</a></p>
 ${SITE_NAME} is an independent, student-built ranking of Cornell University clubs. It is not affiliated with or endorsed by Cornell University.
 </div></footer>
 </body>
@@ -575,6 +586,133 @@ counts at <a href="/api/stats">/api/stats</a>. You are welcome to cite or reuse 
   });
 }
 
+// --- about and privacy ------------------------------------------------------
+
+// Both are fully server-rendered, like /methodology, so every crawler (including
+// the one Google sends to review a site for AdSense) reads the whole page with no
+// JavaScript. The React app links to them with plain <a> tags for the same reason.
+
+const REPO_URL = 'https://github.com/gabemeredith/CornellClubRank';
+const ISSUES_URL = `${REPO_URL}/issues`;
+
+export function renderAboutPage(ctx: RenderContext): string {
+  const { stats } = ctx;
+  const categories = stats.categories.map((c) => categoryMeta(c));
+  const votes = stats.totalVotes.toLocaleString('en-US');
+
+  const body = `<h1>About ${SITE_NAME}</h1>
+<p class="lead">Hot or not, but for Cornell clubs. ${SITE_NAME} shows you two Cornell University clubs and asks which one is better. ${votes} votes later, here is what students think.</p>
+
+<h2>How it works</h2>
+<p>Every time you open the site you get a random matchup between two clubs. Pick the one you think is better, and both clubs' ratings update right away. The ratings use the Elo system, the same math chess uses to rank players: beating a highly rated club earns more points than beating a low rated one, so a club can't climb just by winning easy matchups.</p>
+<p>The full details, including what the rankings do and don't measure, are on the <a href="/methodology">methodology page</a>.</p>
+
+<h2>Which clubs are included</h2>
+<p>${stats.totalClubs} clubs are ranked right now, across these categories:</p>
+<ul>
+${categories.map((c) => `<li><a href="/best/${c.slug}">${escapeHtml(c.heading)}</a></li>`).join('\n')}
+</ul>
+<p>Each club has its own page with its rank overall, its rank in its category, and its win rate.</p>
+
+<h2>No login needed</h2>
+<p>You don't need an account to vote, and we never ask for your name or email. A vote is saved as just which club won, which club lost, and when. See the <a href="/privacy">privacy policy</a> for exactly what is and isn't collected.</p>
+
+<h2>What the rankings are not</h2>
+<p>This is a popularity contest among the students who visit the site, not an official measure of how good, selective or prestigious a club is. Use it for fun and for a rough sense of student opinion, not to make big decisions.</p>
+
+<h2>Who built it</h2>
+<p>${SITE_NAME} is an independent project built by a Cornell student. It is not affiliated with, endorsed by, or run by Cornell University or by any of the clubs listed. The code is <a href="${REPO_URL}">open source on GitHub</a>.</p>
+
+<h2>Get your club added or corrected</h2>
+<p>Missing a club, or spotted a wrong name, link or description? <a href="${ISSUES_URL}">Open an issue on GitHub</a> and it will get fixed.</p>
+
+<p><a class="cta" href="/">Start voting</a></p>`;
+
+  return renderPage({
+    title: `About ${SITE_NAME}: Student-Voted Cornell Club Rankings`,
+    description: `${SITE_NAME} is an independent, student-built site that ranks ${stats.totalClubs} Cornell University clubs from ${votes} anonymous head-to-head votes. Here is how it works and who built it.`,
+    path: '/about',
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'AboutPage',
+        name: `About ${SITE_NAME}`,
+        url: `${SITE}/about`,
+      },
+    ],
+    body,
+  });
+}
+
+// A fixed date, not ctx.now: a policy's "last updated" must only move when the
+// policy actually changes. Bump it whenever you edit the text below.
+const PRIVACY_UPDATED = 'December 14, 2026';
+
+// The Advertising section only appears once ads are switched on in ads.ts, so
+// the policy never claims the site runs ads when it does not. AdSense's review
+// requires that section, and it is live by the time the review crawler arrives
+// because the same switch adds the AdSense script.
+function advertisingSection(): string {
+  return `<h2>Advertising</h2>
+<p>We use Google AdSense to show ads, which helps pay for running the site. Google and its partners may use cookies and similar technology to show you ads based on your visits to this site and other sites on the internet.</p>
+<ul>
+<li>Google's use of advertising cookies lets it and its partners serve ads to you based on your visits to this and other sites. <a href="https://policies.google.com/technologies/partner-sites">How Google uses information from sites that use its services</a>.</li>
+<li>You can turn off personalized ads from Google in <a href="https://adssettings.google.com">Google Ads Settings</a>.</li>
+<li>You can opt out of personalized ads from many other ad companies at <a href="https://www.aboutads.info/choices/">aboutads.info</a>.</li>
+</ul>
+<p>Visitors in the European Economic Area, the UK and Switzerland are asked for consent before personalized ads are shown.</p>
+
+`;
+}
+
+export function renderPrivacyPage(ads: AdsConfig | null = adsConfig()): string {
+  const body = `<h1>Privacy Policy</h1>
+<p class="meta">Last updated ${PRIVACY_UPDATED}.</p>
+<p class="lead">${SITE_NAME} (${SITE}) is built to collect as little as possible. This page explains what is collected when you use the site, why, and who else is involved.</p>
+
+<h2>What we collect</h2>
+<p><strong>Votes.</strong> When you vote, we save which club won, which club lost, and the time. Nothing about you is saved with the vote: no name, no account, no IP address.</p>
+<p><strong>Your IP address, briefly.</strong> To stop people from flooding the rankings with automated votes, the server counts how many votes come from each IP address in a one minute window. That count lives only in the server's memory, is never written to our database, and is discarded shortly afterward.</p>
+<p><strong>Search engine visits.</strong> We count visits from known search engine and AI crawlers (for example Googlebot), recording only the crawler's name, the page it visited and the day. This does not apply to people.</p>
+<p>We don't have accounts, we don't ask for your name or email, and the site itself does not set any cookies or store anything in your browser.${ads ? ' Advertising cookies, described next, come from Google.' : ''}</p>
+
+${ads ? advertisingSection() : ''}<h2>Other services the site relies on</h2>
+<ul>
+<li><strong>Cloudflare</strong> hosts the site and the database. Like any web host, it processes your IP address and basic request details to deliver pages and block attacks. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</li>
+<li><strong>Google Fonts</strong> serves the site's typeface, so your browser requests it from Google. See <a href="https://policies.google.com/privacy">Google's privacy policy</a>.</li>
+</ul>
+
+<h2>Children</h2>
+<p>The site is meant for college students and is not directed at children under 13. We don't knowingly collect information from children.</p>
+
+<h2>Your choices</h2>
+<p>Because we never link a vote to a person, there is nothing we hold that we could look up, hand over or delete for you.${ads ? " To limit advertising cookies, use the opt-out links above or your browser's cookie settings, or use an ad blocker." : ''}</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be posted here with a new "last updated" date.</p>
+
+<h2>Contact</h2>
+<p>Questions about this policy? <a href="${ISSUES_URL}">Open an issue on GitHub</a>.</p>`;
+
+  return renderPage({
+    title: `Privacy Policy | ${SITE_NAME}`,
+    description: ads
+      ? `What ${SITE_NAME} collects when you vote, how ads work on the site, and how to opt out of personalized ads.`
+      : `What ${SITE_NAME} collects when you vote, why, and which outside services the site relies on.`,
+    path: '/privacy',
+    ads,
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: `${SITE_NAME} Privacy Policy`,
+        url: `${SITE}/privacy`,
+      },
+    ],
+    body,
+  });
+}
+
 // --- structured data --------------------------------------------------------
 
 export function itemListLd(clubs: Club[], ctx: RenderContext, url: string, name: string) {
@@ -648,6 +786,7 @@ export function sitemapXml(clubs: Club[], ctx: RenderContext): string {
     ['/leaderboard', '0.9'],
     ['/methodology', '0.6'],
     ['/about', '0.4'],
+    ['/privacy', '0.2'],
     ...ctx.stats.categories.map((c) => [`/best/${categoryMeta(c).slug}`, '0.8'] as [string, string]),
     ...clubs.map((c) => [clubPath(c, ctx), '0.7'] as [string, string]),
   ];
@@ -688,6 +827,7 @@ ${top.map((c, i) => `${i + 1}. [${c.name}](${SITE}${clubPath(c, ctx)}) - Elo ${M
 ## Reference
 
 - [Methodology](${SITE}/methodology): how the Elo ranking works and what it does and does not measure.
+- [About](${SITE}/about): what the site is, who built it, and how to get a club added or corrected.
 - [Rankings API](${SITE}/api/leaderboard): JSON, supports category, search, limit and offset.
 - [Site statistics API](${SITE}/api/stats): total votes, total clubs, categories.
 

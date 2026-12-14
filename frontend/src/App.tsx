@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Header from './components/Header';
 import Matchup from './components/Matchup';
 import Leaderboard from './components/Leaderboard';
-import About from './components/About';
+import Footer from './components/Footer';
 import { getStats } from './lib/api';
 
 function App() {
@@ -34,8 +34,8 @@ function App() {
             }
           />
           <Route path="/leaderboard" element={<Leaderboard />} />
-          <Route path="/about" element={<About />} />
         </Routes>
+        <Footer />
       </div>
     </BrowserRouter>
   );

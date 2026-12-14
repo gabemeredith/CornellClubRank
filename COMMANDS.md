@@ -62,6 +62,20 @@ Same but targets your local database.
 
 ---
 
+## Ads (Google AdSense)
+
+Everything ad-related is switched on from one file, `worker/src/ads.ts`. While `ADSENSE_PUBLISHER_ID` is empty the site has no ads, no `/ads.txt`, and the privacy policy doesn't mention ads.
+
+1. Sign up at https://adsense.google.com and add the site `cornellclubrank.com`.
+2. Paste your publisher ID (`pub-` followed by 16 digits) into `ADSENSE_PUBLISHER_ID` in `worker/src/ads.ts`, run `node worker/test/run.mjs`, and deploy. That adds the AdSense script to every page, serves `/ads.txt`, and adds the Advertising section to `/privacy`.
+3. In AdSense, click "Request review". Approval takes days to a few weeks.
+4. In AdSense, go to Privacy & messaging and turn on the European regulations (GDPR) consent message. Google requires it for visitors in Europe, and the privacy policy promises it.
+5. Once approved, create a display ad unit (Ads > By ad unit > Display ads), paste its numeric ID into `ADSENSE_FOOTER_SLOT`, and deploy again. One ad then shows in the footer of the vote and rankings pages.
+
+Check it's live: `curl https://cornellclubrank.com/ads.txt` should print your `google.com, pub-..., DIRECT, f08c47fec0942fa0` line.
+
+---
+
 ## Deploy to Cloudflare
 
 ```bash
